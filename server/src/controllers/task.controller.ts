@@ -19,6 +19,7 @@ import { Release } from "../models/ProjectExtras";
 import { getAccess, isManagerLevel } from "../services/permissions";
 import { resolveProjectRole } from "../utils/projectAccess";
 import { assertCan, assertCanAssign, assertProjectWritable } from "../services/taskGuard";
+import mongoose from "mongoose";
 
 function getIO(req: Request): SocketIOServer {
   return req.app.get("io");
@@ -314,7 +315,15 @@ export const listTasks = catchAsync(async (req: Request, res: Response) => {
     Task.countDocuments(filter),
   ]);
 
-  return sendPaginated(res, items, page, limit, total, "Tasks");
+  // how many comments each task has (shown as a speech bubble in lists)
+  const plain = items.map((t: any) => t.toObject());
+  const counts = new Map<string, number>();
+  const CommentModel: any = (mongoose.models as any).Comment;
+  if (CommentModel && plain.length) {
+    const rows: any[] = await CommentModel.aggregate([{ $match: { taskId: { $in: plain.map((t: any) => t._id) } } }, { $group: { _id: "$taskId", n: { $sum: 1 } } }]);
+    rows.forEach((r) => counts.set(String(r._id), r.n));
+  }
+  return sendPaginated(res, plain.map((t: any) => ({ ...t, commentCount: counts.get(String(t._id)) || 0 })), page, limit, total, "Tasks");
 });
 
 export const getTask = catchAsync(async (req: Request, res: Response) => {

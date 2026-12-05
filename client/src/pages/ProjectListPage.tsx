@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatDate, initials, cn, isOverdue } from "@/lib/utils";
 import { TaskDetailDialog } from "@/components/tasks/TaskDetailDialog";
+import { CommentCount } from "@/components/tasks/CommentCount";
 
 const PAGE_SIZE = 20;
 
@@ -30,6 +31,7 @@ export default function ProjectListPage() {
     queryKey: ["members", workspaceId],
     queryFn: async () => (await api.get(`/workspaces/${workspaceId}/members`)).data.data as WorkspaceMember[],
     enabled: !!workspaceId,
+    retry: false,
   });
 
   const { data, isLoading } = useQuery({
@@ -61,23 +63,16 @@ export default function ProjectListPage() {
   return (
     <div className="p-6">
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div className="relative flex-1 min-w-[200px] max-w-xs">
+        <div className="relative min-w-[200px] max-w-xs flex-1">
           <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-            placeholder="Search tasks..."
-            className="pl-8"
-          />
+          <Input value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} placeholder="Search tasks..." className="pl-8" />
         </div>
 
         <Select value={status} onValueChange={(v) => { setStatus(v); setPage(1); }}>
           <SelectTrigger className="w-36"><SelectValue placeholder="Status" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
-            {["Backlog", "Todo", "In Progress", "In Review", "Done"].map((s) => (
-              <SelectItem key={s} value={s}>{s}</SelectItem>
-            ))}
+            {["Backlog", "Todo", "In Progress", "In Review", "Done"].map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
           </SelectContent>
         </Select>
 
@@ -85,9 +80,7 @@ export default function ProjectListPage() {
           <SelectTrigger className="w-32"><SelectValue placeholder="Priority" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All priorities</SelectItem>
-            {["Low", "Medium", "High", "Urgent"].map((p) => (
-              <SelectItem key={p} value={p}>{p}</SelectItem>
-            ))}
+            {["Low", "Medium", "High", "Urgent"].map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
           </SelectContent>
         </Select>
 
@@ -95,16 +88,12 @@ export default function ProjectListPage() {
           <SelectTrigger className="w-40"><SelectValue placeholder="Assignee" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All assignees</SelectItem>
-            {members?.map((m) => (
-              <SelectItem key={m.userId._id} value={m.userId._id}>{m.userId.name}</SelectItem>
-            ))}
+            {members?.map((m) => <SelectItem key={m.userId._id} value={m.userId._id}>{m.userId.name}</SelectItem>)}
           </SelectContent>
         </Select>
 
         {hasFilters && (
-          <Button variant="ghost" size="sm" onClick={clearFilters}>
-            <X className="h-3.5 w-3.5" /> Clear
-          </Button>
+          <Button variant="ghost" size="sm" onClick={clearFilters}><X className="h-3.5 w-3.5" /> Clear</Button>
         )}
       </div>
 
@@ -130,12 +119,13 @@ export default function ProjectListPage() {
                   <th className="px-4 py-2.5 text-left font-medium">Priority</th>
                   <th className="px-4 py-2.5 text-left font-medium">Status</th>
                   <th className="px-4 py-2.5 text-left font-medium">Due date</th>
+                  <th className="px-4 py-2.5 text-left font-medium">Comments</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {tasks.map((t) => (
                   <tr key={t._id} className="cursor-pointer hover:bg-secondary/30" onClick={() => setSelectedTask(t)}>
-                    <td className="px-4 py-2.5 text-xs font-mono text-muted-foreground">TASK-{t.taskNumber}</td>
+                    <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground">TASK-{t.taskNumber}</td>
                     <td className="px-4 py-2.5 font-medium">{t.title}</td>
                     <td className="px-4 py-2.5">
                       {t.assigneeIds?.length ? (
@@ -153,8 +143,13 @@ export default function ProjectListPage() {
                     </td>
                     <td className="px-4 py-2.5"><PriorityBadge priority={t.priority} /></td>
                     <td className="px-4 py-2.5"><StatusBadge status={t.status} /></td>
-                    <td className={cn("px-4 py-2.5 text-xs", isOverdue(t.dueDate) && t.status !== "Done" && "text-destructive font-medium")}>
+                    <td className={cn("px-4 py-2.5 text-xs", isOverdue(t.dueDate) && t.status !== "Done" && "font-medium text-destructive")}>
                       {t.dueDate ? formatDate(t.dueDate) : "—"}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <button type="button" aria-label="Open comments" className="rounded-md px-1.5 py-1 hover:bg-secondary" onClick={(e) => { e.stopPropagation(); setSelectedTask(t); }}>
+                        <CommentCount n={t.commentCount} always />
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -164,16 +159,10 @@ export default function ProjectListPage() {
 
           {pagination && pagination.totalPages > 1 && (
             <div className="mt-4 flex items-center justify-between text-sm text-muted-foreground">
-              <span>
-                Page {pagination.page} of {pagination.totalPages} — {pagination.total} tasks
-              </span>
+              <span>Page {pagination.page} of {pagination.totalPages} · {pagination.total} tasks</span>
               <div className="flex gap-2">
-                <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-                  <ChevronLeft className="h-4 w-4" /> Prev
-                </Button>
-                <Button variant="outline" size="sm" disabled={page >= pagination.totalPages} onClick={() => setPage((p) => p + 1)}>
-                  Next <ChevronRight className="h-4 w-4" />
-                </Button>
+                <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}><ChevronLeft className="h-4 w-4" /> Prev</Button>
+                <Button variant="outline" size="sm" disabled={page >= pagination.totalPages} onClick={() => setPage((p) => p + 1)}>Next <ChevronRight className="h-4 w-4" /></Button>
               </div>
             </div>
           )}
